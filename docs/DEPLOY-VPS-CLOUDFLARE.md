@@ -78,9 +78,20 @@ docker compose version         # harus tampil versinya
 
 ---
 
-## 3. Upload kode aplikasi dari Windows
+## 3. Ambil kode aplikasi
 
-Di **PowerShell di laptop Windows** (bukan di VPS), buat arsip tanpa file yang tidak perlu:
+Kode ada di GitHub (repo publik). Di VPS:
+
+```bash
+cd ~
+git clone https://github.com/fandhz/personal-work-tracker.git work-tracker
+cd work-tracker
+```
+
+<details>
+<summary>Alternatif tanpa Git: upload dari Windows</summary>
+
+Di PowerShell laptop:
 
 ```powershell
 cd C:\Users\fandh\Downloads\tracker
@@ -88,18 +99,10 @@ tar --exclude=node_modules --exclude=.next --exclude=dist --exclude=backups --ex
 scp tracker.tgz deploy@203.0.113.10:~/
 ```
 
-> `.env` lokal **tidak** ikut diupload, karena isinya konfigurasi development. Di VPS kita buat `.env` baru.
+Di VPS: `tar -xzf tracker.tgz && mv personal-work-tracker work-tracker && cd work-tracker`
+</details>
 
-Di VPS, ekstrak:
-
-```bash
-cd ~
-tar -xzf tracker.tgz
-mv personal-work-tracker work-tracker
-cd work-tracker
-```
-
-(Kalau kode Anda simpan di Git, cukup `git clone <repo> work-tracker`.)
+> `.env` tidak pernah ada di repo. Di VPS kita buat `.env` baru.
 
 ---
 
@@ -309,16 +312,13 @@ Backup manual lengkap (database + lampiran): `bash scripts/backup.sh`. Restore: 
 
 ## 11. Update aplikasi di kemudian hari
 
-Dari Windows, buat ulang `tracker.tgz` (langkah 3) lalu upload. Di VPS:
+Setelah ada perubahan yang di-push ke GitHub:
 
 ```bash
-cd ~
-bash work-tracker/scripts/backup.sh                       # backup dulu
-tar -xzf tracker.tgz
-rsync -a --exclude=.env --exclude=backups personal-work-tracker/ work-tracker/
-rm -rf personal-work-tracker
-cd work-tracker
-docker compose up -d --build                              # migrasi database berjalan otomatis
+cd ~/work-tracker
+bash scripts/backup.sh          # backup dulu
+git pull
+docker compose up -d --build    # migrasi database berjalan otomatis
 ```
 
 ---
