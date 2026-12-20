@@ -1,0 +1,112 @@
+# Personal Work Timeline Tracker 2027 — production stack
+#   cp .env.example .env   (edit every CHANGE_ME value)
+#   docker compose up -d --build
+name: work-tracker
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-tracker}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: ${POSTGRES_DB:-work_tracker}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # No published ports: the database is only reachable inside the Docker network.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [internal]
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: work-tracker-app:latest
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://${POSTGRES_USER:-tracker}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-work_tracker}?schema=public
+      AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET in .env (32+ chars)}
+      # Secure cookies by default; set false only for plain-HTTP local testing
+      SECURE_COOKIES: ${SECURE_COOKIES:-true}
+      SESSION_DAYS: ${SESSION_DAYS:-14}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:?Set ADMIN_EMAIL in .env}
+      ADMIN_NAME: ${ADMIN_NAME:-Me}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD in .env}
+      ADMIN_RESET_PASSWORD: ${ADMIN_RESET_PASSWORD:-false}
+      SEED_SAMPLE_DATA: ${SEED_SAMPLE_DATA:-false}
+      DEFAULT_TIMEZONE: ${DEFAULT_TIMEZONE:-Asia/Jakarta}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-20}
+      UPLOAD_DIR: /app/data/uploads
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      # Email verification code at sign-in (see docs/DEPLOYMENT.md → SMTP)
+      LOGIN_EMAIL_CODE: ${LOGIN_EMAIL_CODE:-true}
+      LOGIN_CODE_TTL_MINUTES: ${LOGIN_CODE_TTL_MINUTES:-10}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: ${SMTP_FROM:-}
+      SMTP_ALLOW_INSECURE: ${SMTP_ALLOW_INSECURE:-false}
+      # true when a reverse proxy on this host sets X-Forwarded-For (deploy/nginx does)
+      TRUST_PROXY: ${TRUST_PROXY:-true}
+    ports:
+      # Loopback by default: only the reverse proxy on this host can reach the app.
+      - "${APP_BIND_ADDRESS:-127.0.0.1}:${APP_PORT:-3000}:3000"
+    volumes:
+      - uploads:/app/data/uploads
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    networks: [internal]
+
+  db-backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-tracker}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-work_tracker}
+      BACKUP_INTERVAL_HOURS: ${BACKUP_INTERVAL_HOURS:-24}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
+    volumes:
+      - ./backups:/backups
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -e
+        echo "[db-backup] every $${BACKUP_INTERVAL_HOURS}h, keep $${BACKUP_RETENTION_DAYS} days"
+        while true; do
+          ts=$$(date +%Y%m%d-%H%M%S)
+          if pg_dump -Fc -f /backups/auto-$$ts.dump; then
+            echo "[db-backup] wrote /backups/auto-$$ts.dump"
+          else
+            echo "[db-backup] pg_dump failed" >&2
+            rm -f /backups/auto-$$ts.dump
+          fi
+          find /backups -name 'auto-*.dump' -type f -mtime +$${BACKUP_RETENTION_DAYS} -delete
+          sleep $$(( BACKUP_INTERVAL_HOURS * 3600 ))
+        done
+    networks: [internal]
+
+volumes:
+  pgdata:
+  uploads:
+
+networks:
+  internal:

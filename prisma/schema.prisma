@@ -1,0 +1,340 @@
+// Personal Work Timeline Tracker 2027 — data model
+// Hierarchy: Year → Quarter → Month (derived from dates) → Project → Task → Subtask → Checklist
+
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "debian-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Priority {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+}
+
+enum ProjectStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  ON_HOLD
+  COMPLETED
+  CANCELLED
+}
+
+enum TaskStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  WAITING
+  ON_HOLD
+  COMPLETED
+  CANCELLED
+}
+
+enum MilestoneStatus {
+  PENDING
+  ACHIEVED
+  MISSED
+  CANCELLED
+}
+
+enum NoteType {
+  GENERAL
+  MEETING
+  IDEA
+  DECISION
+  FOLLOW_UP
+  IMPORTANT
+  LINK
+}
+
+enum RecurrenceFrequency {
+  DAILY
+  WEEKLY
+  MONTHLY
+  YEARLY
+}
+
+enum DependencyType {
+  FINISH_TO_START
+  START_TO_START
+  FINISH_TO_FINISH
+}
+
+enum AttachmentKind {
+  FILE
+  LINK
+}
+
+model User {
+  id                  String    @id @default(cuid())
+  email               String    @unique
+  name                String
+  passwordHash        String
+  timezone            String    @default("Asia/Jakarta")
+  timelineYear        Int       @default(2027)
+  weekStartsOn        Int       @default(1) // 0 = Sunday, 1 = Monday
+  weeklyCapacityHours Int       @default(40)
+  maxActiveTasks      Int       @default(8)
+  sampleSeededAt      DateTime?
+  /// Incremented to revoke every issued session (password change / reset).
+  sessionVersion      Int       @default(0)
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @updatedAt
+
+  projects   Project[]
+  categories Category[]
+  tags       Tag[]
+  notes      Note[]
+  comments   Comment[]
+  loginChallenges LoginChallenge[]
+}
+
+/// Pending email verification step of a sign-in. `id` is a random token kept in an HttpOnly cookie;
+/// only an HMAC of the code is stored.
+model LoginChallenge {
+  id         String    @id
+  userId     String
+  codeHash   String
+  attempts   Int       @default(0)
+  sendCount  Int       @default(1)
+  lastSentAt DateTime  @default(now())
+  expiresAt  DateTime
+  consumedAt DateTime?
+  ip         String?
+  createdAt  DateTime  @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+model Category {
+  id        String   @id @default(cuid())
+  ownerId   String
+  name      String
+  color     String   @default("#6366f1")
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner    User      @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  projects Project[]
+
+  @@unique([ownerId, name])
+  @@index([ownerId])
+}
+
+model Tag {
+  id        String   @id @default(cuid())
+  ownerId   String
+  name      String
+  color     String   @default("#64748b")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner User   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  tasks Task[]
+
+  @@unique([ownerId, name])
+  @@index([ownerId])
+}
+
+model Project {
+  id              String        @id @default(cuid())
+  ownerId         String
+  code            String
+  name            String
+  description     String?
+  categoryId      String?
+  startDate       DateTime      @db.Date
+  endDate         DateTime      @db.Date
+  priority        Priority      @default(MEDIUM)
+  status          ProjectStatus @default(NOT_STARTED)
+  progress        Int           @default(0)
+  autoProgress    Boolean       @default(true)
+  expectedOutcome String?
+  budget          Decimal?      @db.Decimal(14, 2)
+  notes           String?
+  color           String?
+  isSample        Boolean       @default(false)
+  archivedAt      DateTime?
+  completedAt     DateTime?
+  sortOrder       Int           @default(0)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  owner       User         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  category    Category?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  tasks       Task[]
+  milestones  Milestone[]
+  notesList   Note[]
+  attachments Attachment[]
+
+  @@unique([ownerId, code])
+  @@index([ownerId, archivedAt])
+  @@index([categoryId])
+  @@index([startDate, endDate])
+}
+
+model Task {
+  id                 String     @id @default(cuid())
+  projectId          String
+  parentId           String?
+  name               String
+  description        String?
+  startDate          DateTime   @db.Date
+  dueDate            DateTime   @db.Date
+  priority           Priority   @default(MEDIUM)
+  status             TaskStatus @default(NOT_STARTED)
+  progress           Int        @default(0)
+  estimatedHours     Float?
+  actualHours        Float?
+  notes              String?
+  reminderDaysBefore Int?
+  isSample           Boolean    @default(false)
+  sortOrder          Int        @default(0)
+  completedAt        DateTime?
+  createdAt          DateTime   @default(now())
+  updatedAt          DateTime   @updatedAt
+
+  project      Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  parent       Task?            @relation("Subtasks", fields: [parentId], references: [id], onDelete: Cascade)
+  subtasks     Task[]           @relation("Subtasks")
+  checklist    ChecklistItem[]
+  tags         Tag[]
+  predecessors TaskDependency[] @relation("Successor")
+  successors   TaskDependency[] @relation("Predecessor")
+  recurrence   RecurrenceRule?
+  comments     Comment[]
+  attachments  Attachment[]
+  notesList    Note[]
+
+  @@index([projectId])
+  @@index([parentId])
+  @@index([dueDate])
+  @@index([status])
+}
+
+model ChecklistItem {
+  id        String   @id @default(cuid())
+  taskId    String
+  text      String
+  done      Boolean  @default(false)
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+}
+
+model TaskDependency {
+  id            String         @id @default(cuid())
+  predecessorId String
+  successorId   String
+  type          DependencyType @default(FINISH_TO_START)
+  createdAt     DateTime       @default(now())
+
+  predecessor Task @relation("Predecessor", fields: [predecessorId], references: [id], onDelete: Cascade)
+  successor   Task @relation("Successor", fields: [successorId], references: [id], onDelete: Cascade)
+
+  @@unique([predecessorId, successorId])
+  @@index([successorId])
+}
+
+model RecurrenceRule {
+  id              String              @id @default(cuid())
+  taskId          String              @unique
+  frequency       RecurrenceFrequency
+  interval        Int                 @default(1)
+  daysOfWeek      Int[]               @default([])
+  endDate         DateTime?           @db.Date
+  count           Int?
+  occurrenceIndex Int                 @default(1)
+  /// Day of month the series is anchored to (MONTHLY/YEARLY), so 31st → Feb 28 → Mar 31.
+  anchorDay       Int?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  task Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+}
+
+model Milestone {
+  id             String          @id @default(cuid())
+  projectId      String
+  name           String
+  description    String?
+  targetDate     DateTime        @db.Date
+  status         MilestoneStatus @default(PENDING)
+  completionDate DateTime?       @db.Date
+  notes          String?
+  isSample       Boolean         @default(false)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([targetDate])
+}
+
+model Note {
+  id        String   @id @default(cuid())
+  ownerId   String
+  projectId String?
+  taskId    String?
+  type      NoteType @default(GENERAL)
+  title     String
+  content   String   @default("")
+  pinned    Boolean  @default(false)
+  isSample  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  owner   User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  project Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  task    Task?    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId])
+  @@index([projectId])
+  @@index([taskId])
+}
+
+model Comment {
+  id        String   @id @default(cuid())
+  taskId    String
+  authorId  String
+  body      String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  task   Task @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  @@index([taskId])
+}
+
+model Attachment {
+  id          String         @id @default(cuid())
+  projectId   String?
+  taskId      String?
+  kind        AttachmentKind
+  name        String
+  url         String?
+  storagePath String?
+  mimeType    String?
+  size        Int?
+  createdAt   DateTime       @default(now())
+
+  project Project? @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  task    Task?    @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([taskId])
+}
