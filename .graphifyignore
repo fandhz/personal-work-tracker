@@ -1,8 +1,0 @@
-# Not project code: ECC tooling install, generated output, runtime data
-.claude/
-graphify-out/
-backups/
-data/
-node_modules/
-.next/
-dist/

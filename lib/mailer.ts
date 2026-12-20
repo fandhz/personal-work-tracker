@@ -20,7 +20,7 @@ function getTransporter(): Transporter {
     host: process.env.SMTP_HOST!.trim(),
     port: Number.isFinite(port) ? port : 587,
     secure: process.env.SMTP_SECURE === "true",
-    // Never send codes or credentials over plain text unless explicitly allowed (local Mailpit only).
+    // Never send codes or credentials over plain text unless explicitly allowed (local test SMTP server only).
     requireTLS: process.env.SMTP_SECURE !== "true" && !insecure,
     ignoreTLS: insecure,
     auth: user ? { user, pass: process.env.SMTP_PASS ?? "" } : undefined,

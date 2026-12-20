@@ -17,5 +17,7 @@ docker-compose*.yml
 docs
 deploy
 *.md
+# local-only tooling
 graphify-out
 .claude
+.graphifyignore

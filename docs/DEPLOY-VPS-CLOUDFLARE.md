@@ -88,19 +88,6 @@ git clone https://github.com/fandhz/personal-work-tracker.git work-tracker
 cd work-tracker
 ```
 
-<details>
-<summary>Alternatif tanpa Git: upload dari Windows</summary>
-
-Di PowerShell laptop:
-
-```powershell
-cd C:\Users\fandh\Downloads\tracker
-tar --exclude=node_modules --exclude=.next --exclude=dist --exclude=backups --exclude=graphify-out --exclude=.claude --exclude=.env -czf tracker.tgz personal-work-tracker
-scp tracker.tgz deploy@203.0.113.10:~/
-```
-
-Di VPS: `tar -xzf tracker.tgz && mv personal-work-tracker work-tracker && cd work-tracker`
-</details>
 
 > `.env` tidak pernah ada di repo. Di VPS kita buat `.env` baru.
 
@@ -258,8 +245,6 @@ docker compose ps                  # app harus "healthy"
 docker compose logs -f app         # tunggu "Ready in ...", lalu Ctrl+C
 curl -s http://127.0.0.1:3000/api/health
 ```
-
-> **Jangan** sertakan `docker-compose.mailpit.yml` di VPS. File itu hanya untuk tes lokal.
 
 ---
 

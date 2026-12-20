@@ -23,6 +23,9 @@ Thumbs.db
 .idea/
 npm-debug.log*
 
-# local tooling (ECC install, graphify knowledge graph)
+# local-only tooling and test helpers (not part of the app)
 .claude/
 graphify-out/
+.graphifyignore
+CLAUDE.md
+docker-compose.mailpit.yml

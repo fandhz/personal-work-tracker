@@ -30,10 +30,7 @@ docker compose up -d --build
 ```
 
 Open **http://localhost:3000** and sign in with `ADMIN_EMAIL` / `ADMIN_PASSWORD`, then enter the 6-digit
-code emailed to `ADMIN_EMAIL`. For a local HTTP test without real email, set `SECURE_COOKIES=false`,
-`SMTP_HOST=mailpit SMTP_PORT=1025 SMTP_ALLOW_INSECURE=true SMTP_FROM=tracker@localhost` in `.env` and run
-`docker compose -f docker-compose.yml -f docker-compose.mailpit.yml up -d --build`: the codes appear at
-http://127.0.0.1:8025.
+code emailed to `ADMIN_EMAIL`. For a plain-HTTP local test set `SECURE_COOKIES=false`.
 
 On first start the container applies database migrations, creates your account and (if `SEED_SAMPLE_DATA=true`) loads a few **SAMPLE** projects. You can remove them in *Settings → Sample data*.
 
@@ -71,7 +68,7 @@ npm run dev                                     # http://localhost:3000
 |---|---|
 | `npm run typecheck` | TypeScript check |
 | `npm run build` | Production build |
-| `npm run test:smoke` | 51-check end-to-end API/page test (incl. the email-code sign-in via Mailpit) against a running instance (`BASE_URL`, `SMOKE_EMAIL`, `SMOKE_PASSWORD`; falls back to `.env`) |
+| `npm run test:smoke` | 51-check end-to-end API/page test (incl. the email-code sign-in; set `MAILPIT_URL` to a Mailpit-compatible test inbox) against a running instance (`BASE_URL`, `SMOKE_EMAIL`, `SMOKE_PASSWORD`; falls back to `.env`) |
 | `npm run db:studio` | Browse the database |
 
 ## Configuration

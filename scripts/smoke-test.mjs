@@ -5,8 +5,8 @@
  *   BASE_URL=http://localhost:3000 SMOKE_EMAIL=... SMOKE_PASSWORD=... npm run test:smoke
  *
  * Falls back to ADMIN_EMAIL / ADMIN_PASSWORD from ./.env when SMOKE_* are not set.
- * With the email sign-in code enabled, the code is read from Mailpit (MAILPIT_URL,
- * default http://127.0.0.1:8025): run with docker-compose.mailpit.yml for local tests.
+ * With the email sign-in code enabled, the code is read from a Mailpit-compatible test
+ * inbox API (MAILPIT_URL, default http://127.0.0.1:8025) that the app's SMTP points at.
  * Everything it creates lives under one "SMOKE-…" project, which is deleted at the end.
  */
 import { readFileSync, existsSync } from "node:fs";
